@@ -138,7 +138,7 @@ export function AnalyticalEvidencePlot({
             x={(point) => xScale(Date.parse(point.timestamp))}
             y={(point) => yScale(point.value ?? 0)}
             yScale={yScale}
-            fill="rgba(225, 29, 72, 0.16)"
+            fill="color-mix(in oklch, var(--status-failed) 16%, transparent)"
             stroke="transparent"
           />
           <LinePath<DrawdownPoint>
@@ -146,7 +146,7 @@ export function AnalyticalEvidencePlot({
             defined={(point) => point.value !== null}
             x={(point) => xScale(Date.parse(point.timestamp))}
             y={(point) => yScale(point.value ?? 0)}
-            stroke="#e11d48"
+            stroke="var(--status-failed)"
             strokeWidth={2}
           />
           {points.flatMap((point) =>
@@ -159,14 +159,14 @@ export function AnalyticalEvidencePlot({
                       x2={xScale(Date.parse(point.timestamp))}
                       y1={margin.top}
                       y2={safeHeight - margin.bottom}
-                      stroke="#a16207"
+                      stroke="var(--status-warning)"
                       strokeDasharray="4 4"
                     />
                     <circle
                       cx={xScale(Date.parse(point.timestamp))}
                       cy={yScale(point.value ?? 0)}
                       r={4}
-                      fill="#a16207"
+                      fill="var(--status-warning)"
                     />
                   </g>
                 )),
@@ -186,8 +186,8 @@ export function AnalyticalEvidencePlot({
                 cx={xScale(Date.parse(selectedPoint.timestamp))}
                 cy={yScale(selectedPoint.value)}
                 r={5}
-                fill="#e11d48"
-                stroke="white"
+                fill="var(--status-failed)"
+                stroke="var(--background)"
                 strokeWidth={2}
               />
             </g>
@@ -197,8 +197,8 @@ export function AnalyticalEvidencePlot({
             scale={yScale}
             numTicks={5}
             tickFormat={(value) => formatChartValue(Number(value), unit)}
-            stroke="#a1a1aa"
-            tickStroke="#a1a1aa"
+            stroke="var(--border)"
+            tickStroke="var(--border)"
             tickLabelProps={{ fill: "currentColor", fontSize: 11, textAnchor: "end", dx: -4, dy: 3 }}
           />
           <AxisBottom
@@ -206,8 +206,8 @@ export function AnalyticalEvidencePlot({
             scale={xScale}
             numTicks={4}
             tickFormat={(value) => formatAxisDate(Number(value), timeZone)}
-            stroke="#a1a1aa"
-            tickStroke="#a1a1aa"
+            stroke="var(--border)"
+            tickStroke="var(--border)"
             tickLabelProps={{ fill: "currentColor", fontSize: 11, textAnchor: "middle", dy: 4 }}
           />
           <rect

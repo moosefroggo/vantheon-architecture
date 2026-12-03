@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 
 import { Button, buttonVariants } from "@/components/ui/button"
+import { ThemeToggle } from "@/components/system/theme"
 import { Input } from "@/components/ui/input"
 import {
   Dialog,
@@ -1447,7 +1448,7 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
             <SidebarGroup>
               <SidebarGroupLabel>Archive</SidebarGroupLabel>
               <SidebarGroupContent>
-                <SidebarMenu>
+                <SidebarMenu className="motion-list">
                   <SidebarMenuItem>
                     <SidebarMenuButton
                       isActive={route.kind === "paper-archived"}
@@ -1480,6 +1481,10 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
                 <CircleUserRound />
                 <span>Profile</span>
               </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem className="flex items-center justify-between">
+              <span className="px-2 text-xs text-muted-foreground">Theme</span>
+              <ThemeToggle />
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>

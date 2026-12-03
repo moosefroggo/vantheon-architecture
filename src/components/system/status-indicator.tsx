@@ -1,15 +1,16 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-const statusStyles = {
-  active: "border-emerald-600/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
-  paused: "border-amber-600/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
-  degraded: "border-orange-600/30 bg-orange-500/10 text-orange-800 dark:text-orange-300",
-  disconnected: "border-muted-foreground/30 bg-muted text-muted-foreground",
-  failed: "border-destructive/30 bg-destructive/10 text-destructive",
+const statusDot = {
+  active: "text-[var(--status-active)]",
+  paused: "text-[var(--status-progress)]",
+  degraded: "text-[var(--status-warning)]",
+  disconnected: "text-muted-foreground/60",
+  failed: "text-[var(--status-failed)]",
 } as const;
 
-type OperationalStatus = keyof typeof statusStyles;
+
+type OperationalStatus = keyof typeof statusDot;
 
 type StatusIndicatorProps = {
   status: OperationalStatus;
@@ -25,9 +26,16 @@ export function StatusIndicator({
   return (
     <Badge
       variant="outline"
-      className={cn("capitalize", statusStyles[status], className)}
+      className={cn("gap-1.5 bg-transparent capitalize text-foreground/80", className)}
     >
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+      <span
+        aria-hidden="true"
+        className={cn(
+          "size-1.5 rounded-full bg-current",
+          statusDot[status],
+          status === "active" && "status-dot-live",
+        )}
+      />
       {label}
     </Badge>
   );

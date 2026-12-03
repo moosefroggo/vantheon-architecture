@@ -2623,7 +2623,7 @@ function projectPaperWorkspace(
       stopPrice: order.orderType === "stop" ? order.requestedPrice : undefined,
       timeInForce: order.timeInForce,
       status: order.status,
-      createdAt: order.createdAt,
+      createdAt: formatDemoTimestamp(order.createdAt),
       updatedAt: order.lastUpdatedAt,
       provenance: {
         source: order.id,
@@ -2828,7 +2828,14 @@ function VsSpy({ performance }: { performance?: { portfolio: number; spy: number
     <span
       title={`Paper ${formatSignedPercent(performance.portfolio)} \u00b7 SPY ${formatSignedPercent(performance.spy)}`}
       data-tone={tone}
-      className="vs-spy ml-auto inline-flex shrink-0 items-center gap-0.5 font-mono text-[0.6875rem] tabular-nums"
+      className={
+        "ml-auto inline-flex shrink-0 items-center gap-0.5 font-mono text-[0.6875rem] tabular-nums " +
+        (tone === "up"
+          ? "text-[color-mix(in_oklch,var(--status-active),black_38%)] dark:text-[var(--status-active)]"
+          : tone === "down"
+            ? "text-[color-mix(in_oklch,var(--status-failed),black_8%)] dark:text-[var(--status-failed)]"
+            : "text-muted-foreground")
+      }
     >
       {Icon ? <Icon aria-hidden="true" className="size-3" /> : null}
       <span aria-hidden="true">

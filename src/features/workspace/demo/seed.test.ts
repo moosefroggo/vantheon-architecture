@@ -37,7 +37,9 @@ describe("normalized workspace demo seed", () => {
 
   it("uses monthly Iris runs and the launch benchmark consistently", async () => {
     const scenario = await createWorkspaceDemoSeed();
-    const runs = Object.values(scenario.runs).sort(
+    const runs = Object.values(scenario.runs)
+      .filter((run) => run.portfolioId === WORKSPACE_DEMO_IDS.iris.portfolio)
+      .sort(
       (left, right) => left.sequence - right.sequence
     );
     const localDates = runs.map((run) =>
@@ -152,7 +154,9 @@ describe("normalized workspace demo seed", () => {
     const positions = Object.values(scenario.positions).filter(
       (position) => position.portfolioId === portfolio.id
     );
-    const firstRun = Object.values(scenario.runs).sort(
+    const firstRun = Object.values(scenario.runs)
+      .filter((run) => run.portfolioId === WORKSPACE_DEMO_IDS.iris.portfolio)
+      .sort(
       (left, right) => left.sequence - right.sequence
     )[0];
 
@@ -169,7 +173,11 @@ describe("normalized workspace demo seed", () => {
     ).toBe(current.positionsMarketValue);
     expect(firstRun.decisionIds).toHaveLength(4);
     expect(firstRun.orderIds).toHaveLength(4);
-    expect(Object.keys(scenario.fills)).toHaveLength(4);
+    expect(
+      Object.values(scenario.fills).filter(
+        (fill) => fill.portfolioId === WORKSPACE_DEMO_IDS.iris.portfolio
+      )
+    ).toHaveLength(4);
     for (const orderId of firstRun.orderIds) {
       const order = scenario.orders[orderId];
       const fills = Object.values(scenario.fills).filter(
@@ -190,7 +198,9 @@ describe("normalized workspace demo seed", () => {
     scenario.checkpoints[
       WORKSPACE_DEMO_IDS.mara.checkpointV12
     ].strategy.sections[0].rules[0].value = "Tampered";
-    const firstRun = Object.values(scenario.runs)[0];
+    const firstRun = Object.values(scenario.runs).find(
+      (run) => run.portfolioId === WORKSPACE_DEMO_IDS.iris.portfolio
+    )!;
     firstRun.benchmarkId = entityId("benchmark", "benchmark_invalid");
     firstRun.scheduledFor = firstRun.scheduledFor.replace(
       "2026-02-02",

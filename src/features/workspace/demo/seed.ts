@@ -5,7 +5,7 @@ import {
   revisionToken,
   schemaVersion,
 } from "@/domain/identity";
-import type { ActorReference } from "@/domain/identity";
+import type { ActorReference, EntityId } from "@/domain/identity";
 
 import { hashStrategy } from "./hash";
 import type {
@@ -24,7 +24,7 @@ import type {
   WorkspaceScenario,
 } from "./types";
 
-export const WORKSPACE_DEMO_SEED_VERSION = 7;
+export const WORKSPACE_DEMO_SEED_VERSION = 8;
 export const WORKSPACE_DEMO_SCHEMA_VERSION = schemaVersion(
   "workspace-demo-scenario/v7"
 );
@@ -266,9 +266,9 @@ export async function createWorkspaceDemoSeed(): Promise<WorkspaceScenario> {
     evaluations: table(evaluations),
     evaluationEvents: table(events),
     sourceArtifacts: table(sourceArtifacts),
-    decisions: table([...decisions, ...paperEvidence.decisions]),
-    orders: table(paperEvidence.orders),
-    fills: table(paperEvidence.fills),
+    decisions: table([...decisions, ...maraHistory.decisions, ...paperEvidence.decisions]),
+    orders: table([...maraHistory.orders, ...paperEvidence.orders]),
+    fills: table([...maraHistory.fills, ...paperEvidence.fills]),
     portfolios: table([
       ...maraHistory.portfolios,
       {
@@ -292,7 +292,7 @@ export async function createWorkspaceDemoSeed(): Promise<WorkspaceScenario> {
       ...maraHistory.accountSnapshots,
       ...paperEvidence.accountSnapshots,
     ]),
-    positions: table(paperEvidence.positions),
+    positions: table([...maraHistory.positions, ...paperEvidence.positions]),
     deployments: table([
       ...maraHistory.deployments,
       {
@@ -330,7 +330,7 @@ export async function createWorkspaceDemoSeed(): Promise<WorkspaceScenario> {
       ...maraHistory.benchmarkObservations,
       ...paperEvidence.observations,
     ]),
-    runs: table(paperEvidence.runs),
+    runs: table([...maraHistory.runs, ...paperEvidence.runs]),
     atlasExchanges: {},
     receipts: {},
   };
@@ -385,6 +385,11 @@ async function createMaraHistory(
   const deployments: WorkspaceScenario["deployments"][string][] = [];
   const schedules: WorkspaceScenario["schedules"][string][] = [];
   const benchmarkObservations: WorkspaceScenario["benchmarkObservations"][string][] = [];
+  const runs: PortfolioRunRecord[] = [];
+  const decisions: DecisionRecord[] = [];
+  const orders: OrderRecord[] = [];
+  const fills: FillRecord[] = [];
+  const positions: PositionRecord[] = [];
 
   titles.forEach((title, index) => {
     const version = index + 1;
@@ -477,27 +482,22 @@ async function createMaraHistory(
       launchedAt,
       revision: revision(1),
     });
-    accountSnapshots.push({
-      id: snapshotId,
+    const evidence = createMaraPaperEvidence({
+      version,
+      title,
+      launchedAt,
       portfolioId,
-      asOf: SEEDED_AT,
-      currency: "USD",
-      cash: 100_000,
-      reservedCash: 0,
-      buyingPower: 100_000,
-      positionsMarketValue: 0,
-      grossExposureValue: 0,
-      netExposureValue: 0,
-      accountValue: 100_000,
-      netContributions: 100_000,
-      realizedPnl: 0,
-      unrealizedPnl: 0,
-      income: 0,
-      fees: 0,
-      dailyPnlExFlows: 0,
-      cumulativeTimeWeightedReturn: 0,
-      revision: revision(1),
+      deploymentId,
+      scheduleId,
+      strategyId,
+      currentSnapshotId: snapshotId,
     });
+    accountSnapshots.push(...evidence.accountSnapshots);
+    runs.push(...evidence.runs);
+    decisions.push(...evidence.decisions);
+    orders.push(...evidence.orders);
+    fills.push(...evidence.fills);
+    positions.push(...evidence.positions);
     deployments.push({
       id: deploymentId,
       portfolioId,
@@ -524,14 +524,7 @@ async function createMaraHistory(
         normalizedValue: 100_000,
         revision: revision(1),
       },
-      {
-        id: entityId("benchmark-observation", `benchmark_mara_v${version}_current`),
-        benchmarkId: WORKSPACE_DEMO_IDS.spyBenchmark,
-        portfolioId,
-        observedAt: SEEDED_AT,
-        normalizedValue: 100_000 + version * 350,
-        revision: revision(1),
-      }
+      ...evidence.observations
     );
   });
 
@@ -544,6 +537,358 @@ async function createMaraHistory(
     deployments,
     schedules,
     benchmarkObservations,
+    runs,
+    decisions,
+    orders,
+    fills,
+    positions,
+  };
+}
+
+const MARA_RUN_ANCHOR = Date.UTC(2026, 6, 10, 20, 15); // Friday; next run is 2026-07-17
+const MARA_RUN_STEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Deterministic PRNG so the demo looks identical on every load. */
+function mulberry32(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function gaussian(random: () => number) {
+  const u = Math.max(random(), 1e-9);
+  const v = random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+/** SPY index on the shared biweekly grid (index 0 = oldest). */
+const SPY_GRID = (() => {
+  const random = mulberry32(2026);
+  const points: { at: number; level: number }[] = [];
+  let level = 100;
+  for (let step = 80; step >= 0; step -= 1) {
+    level *= 1 + 0.0021 + gaussian(random) * 0.0108;
+    points.push({ at: MARA_RUN_ANCHOR - step * MARA_RUN_STEP_MS, level });
+  }
+  return points;
+})();
+
+function spyLevelAt(timestamp: number) {
+  let level = SPY_GRID[0].level;
+  for (const point of SPY_GRID) {
+    if (point.at <= timestamp) level = point.level;
+  }
+  return level;
+}
+
+const MARA_UNIVERSES: Record<string, readonly (readonly [string, string, number])[]> = {
+  "Defensive quality": [["PG", "Procter & Gamble", 168], ["JNJ", "Johnson & Johnson", 157], ["KO", "Coca-Cola", 70], ["MCD", "McDonald's", 296], ["WMT", "Walmart", 84], ["COST", "Costco", 905], ["MRK", "Merck", 122], ["PEP", "PepsiCo", 150]],
+  "Earnings revision leaders": [["NVDA", "NVIDIA", 118], ["AVGO", "Broadcom", 172], ["META", "Meta Platforms", 590], ["NFLX", "Netflix", 880], ["CRM", "Salesforce", 270], ["UBER", "Uber", 75], ["PANW", "Palo Alto Networks", 185], ["NOW", "ServiceNow", 980]],
+  "Dividend growth": [["MSFT", "Microsoft", 420], ["AAPL", "Apple", 205], ["HD", "Home Depot", 372], ["ABBV", "AbbVie", 178], ["LOW", "Lowe's", 240], ["TXN", "Texas Instruments", 190], ["UNH", "UnitedHealth", 510], ["LIN", "Linde", 455]],
+  "Cash-flow compounders": [["GOOGL", "Alphabet", 168], ["V", "Visa", 290], ["MA", "Mastercard", 495], ["ADBE", "Adobe", 470], ["ORLY", "O'Reilly Automotive", 1030], ["FICO", "Fair Isaac", 1790], ["SPGI", "S&P Global", 510], ["MCO", "Moody's", 480]],
+  "Low-beta trend": [["WM", "Waste Management", 215], ["RSG", "Republic Services", 220], ["CME", "CME Group", 225], ["ICE", "Intercontinental Exchange", 150], ["DUK", "Duke Energy", 112], ["SO", "Southern Company", 88], ["AEP", "American Electric Power", 102], ["MMC", "Marsh McLennan", 215]],
+  "Healthcare quality": [["LLY", "Eli Lilly", 800], ["ISRG", "Intuitive Surgical", 520], ["TMO", "Thermo Fisher", 560], ["DHR", "Danaher", 245], ["SYK", "Stryker", 370], ["VRTX", "Vertex", 455], ["ABT", "Abbott", 118], ["BSX", "Boston Scientific", 85]],
+  "Industrial momentum": [["CAT", "Caterpillar", 365], ["GE", "GE Aerospace", 190], ["ETN", "Eaton", 330], ["PH", "Parker-Hannifin", 620], ["URI", "United Rentals", 720], ["DE", "Deere", 440], ["HON", "Honeywell", 215], ["RTX", "RTX", 130]],
+  "Small-cap profitability": [["CASY", "Casey's General", 430], ["FIX", "Comfort Systems", 480], ["ONTO", "Onto Innovation", 140], ["LNTH", "Lantheus", 95], ["BMI", "Badger Meter", 205], ["ATKR", "Atkore", 78], ["AIT", "Applied Industrial", 245], ["EXPO", "Exponent", 85]],
+  "Balanced factor rotation": [["SPGI", "S&P Global", 510], ["AMZN", "Amazon", 200], ["JPM", "JPMorgan Chase", 245], ["XOM", "Exxon Mobil", 112], ["BRK.B", "Berkshire Hathaway", 480], ["LMT", "Lockheed Martin", 470], ["ACN", "Accenture", 330], ["TJX", "TJX Companies", 125]],
+};
+
+/** Per-period edge over SPY by strategy version: some lead, some lag. */
+const MARA_EDGE = [0.00105, -0.0006, 0.0004, 0.00145, -0.00115, 0.0008, 0.00025, 0.0012, -0.00045] as const;
+const MARA_BETA = [0.7, 1.05, 0.8, 1.0, 0.55, 0.85, 1.15, 1.2, 0.95] as const;
+
+function createMaraPaperEvidence(input: {
+  version: number;
+  title: string;
+  launchedAt: string;
+  portfolioId: EntityId<"paper-portfolio">;
+  deploymentId: EntityId<"deployment">;
+  scheduleId: EntityId<"schedule">;
+  strategyId: EntityId<"immutable-strategy">;
+  currentSnapshotId: EntityId<"portfolio-account-snapshot">;
+}) {
+  const { version, title, launchedAt, portfolioId, deploymentId, scheduleId, strategyId } = input;
+  const random = mulberry32(7000 + version * 101);
+  const universe = MARA_UNIVERSES[title];
+  const launchMs = Date.parse(launchedAt);
+  const spyAtLaunch = spyLevelAt(launchMs);
+  const tag = `mara_v${version}`;
+
+  const runTimes: number[] = [];
+  for (let t = MARA_RUN_ANCHOR; t > launchMs + 3 * 24 * 60 * 60 * 1000; t -= MARA_RUN_STEP_MS) {
+    runTimes.unshift(t);
+  }
+
+  const runs: PortfolioRunRecord[] = [];
+  const observations: BenchmarkObservationRecord[] = [];
+  const decisions: DecisionRecord[] = [];
+  const orders: OrderRecord[] = [];
+  const fills: FillRecord[] = [];
+  const launchSnapshotId = entityId("portfolio-account-snapshot", `account_${tag}_launch`);
+  const accountSnapshots: PortfolioAccountSnapshotRecord[] = [
+    {
+      id: launchSnapshotId,
+      portfolioId,
+      asOf: isoTimestamp(launchedAt),
+      currency: "USD",
+      cash: 100_000,
+      reservedCash: 0,
+      buyingPower: 100_000,
+      positionsMarketValue: 0,
+      grossExposureValue: 0,
+      netExposureValue: 0,
+      accountValue: 100_000,
+      netContributions: 100_000,
+      realizedPnl: 0,
+      unrealizedPnl: 0,
+      income: 0,
+      fees: 0,
+      dailyPnlExFlows: 0,
+      cumulativeTimeWeightedReturn: 0,
+      revision: revision(1),
+    },
+  ];
+
+  const priceAt = (index: number, runIndex: number, count: number) => {
+    const [, , base] = universe[index];
+    const drift = 1 + (runIndex / Math.max(count, 1)) * (0.06 + ((index * 7 + version) % 9) / 100);
+    return round2(base * drift * (1 + 0.012 * Math.sin(runIndex * 0.8 + index)));
+  };
+
+  let accountValue = 100_000;
+  let previousSnapshotId = launchSnapshotId;
+  let currentPositions: PositionRecord[] = [];
+  let finalDailyPnl = 0;
+
+  runTimes.forEach((scheduledMs, runIndex) => {
+    const sequence = runIndex + 1;
+    const isLast = runIndex === runTimes.length - 1;
+    const scheduledFor = isoTimestamp(new Date(scheduledMs).toISOString());
+    const startedAt = scheduledFor;
+    const completedAt = isoTimestamp(new Date(scheduledMs + 9 * 60_000).toISOString());
+    const runId = entityId("portfolio-run", `run_${tag}_${String(sequence).padStart(3, "0")}`);
+    const observationId = entityId("benchmark-observation", `benchmark_observation_${tag}_${sequence}`);
+    const snapshotId = isLast
+      ? input.currentSnapshotId
+      : entityId("portfolio-account-snapshot", `account_${tag}_run_${String(sequence).padStart(3, "0")}`);
+
+    const spyPeriod = spyLevelAt(scheduledMs) / spyLevelAt(scheduledMs - MARA_RUN_STEP_MS) - 1;
+    const periodReturn =
+      MARA_BETA[version - 1] * spyPeriod + MARA_EDGE[version - 1] + gaussian(random) * 0.0032;
+    const previousValue = accountValue;
+    accountValue = round2(previousValue * (1 + periodReturn));
+    const profit = accountValue - 100_000;
+
+    // Orders: a full opening allocation, then small rebalances that vary per strategy.
+    const openingCount = 5 + (version % 3);
+    const orderPlan: { symbolIndex: number; side: "buy" | "sell"; quantity: number }[] = [];
+    if (runIndex === 0) {
+      for (let i = 0; i < openingCount; i += 1) {
+        const price = priceAt(i, runIndex, runTimes.length);
+        orderPlan.push({ symbolIndex: i, side: "buy", quantity: Math.max(1, Math.floor((100_000 * 0.9) / openingCount / price)) });
+      }
+    } else {
+      const count = 1 + Math.floor(random() * 3);
+      for (let i = 0; i < count; i += 1) {
+        const symbolIndex = Math.floor(random() * universe.length);
+        const price = priceAt(symbolIndex, runIndex, runTimes.length);
+        orderPlan.push({
+          symbolIndex,
+          side: random() < 0.5 ? "buy" : "sell",
+          quantity: Math.max(1, Math.floor((accountValue * (0.015 + random() * 0.03)) / price)),
+        });
+      }
+    }
+
+    const runDecisionIds: EntityId<"decision">[] = [];
+    const runOrderIds: EntityId<"order">[] = [];
+    orderPlan.forEach((plan, orderIndex) => {
+      const [symbol, , ] = universe[plan.symbolIndex];
+      const price = priceAt(plan.symbolIndex, runIndex, runTimes.length);
+      const decisionId = entityId("decision", `decision_${tag}_${sequence}_${orderIndex}`);
+      const orderId = entityId("order", `order_${tag}_${sequence}_${orderIndex}`);
+      const at = (seconds: number) => isoTimestamp(new Date(scheduledMs + 3 * 60_000 + seconds * 1000).toISOString());
+      const outcomeRoll = random();
+      const status: OrderRecord["status"] =
+        runIndex === 0 || outcomeRoll < 0.86
+          ? "filled"
+          : outcomeRoll < 0.94
+            ? plan.quantity >= 3
+              ? "partially-filled"
+              : "filled"
+            : "rejected";
+      const filledQuantity =
+        status === "filled" ? plan.quantity : status === "partially-filled" ? Math.max(1, Math.floor(plan.quantity * 0.6)) : 0;
+      const fillPrice = round2(price * (1 + (plan.side === "buy" ? 0.0006 : -0.0006)));
+
+      runDecisionIds.push(decisionId);
+      runOrderIds.push(orderId);
+      decisions.push({
+        id: decisionId,
+        runId,
+        symbol,
+        outcome: status === "rejected" ? "rejected" : "eligible",
+        evidence:
+          status === "rejected"
+            ? "Order blocked: price freshness check failed at submission."
+            : plan.side === "buy"
+              ? "Ranked in the top quartile by 6-month momentum and passed the risk screen."
+              : "Trimmed to hold the 15% per-asset cap after relative strength faded.",
+        ruleIds: [entityId("strategy-rule", "rule_selection")],
+        createdAt: at(0),
+        revision: revision(1),
+      });
+      orders.push({
+        id: orderId,
+        portfolioId,
+        provenance: { kind: "portfolio-run", runId, decisionId },
+        symbol,
+        side: plan.side,
+        orderType: "market",
+        timeInForce: "day",
+        requestedQuantity: plan.quantity,
+        filledQuantity,
+        requestedPrice: price,
+        ...(filledQuantity > 0 ? { averageFillPrice: fillPrice } : {}),
+        status,
+        createdAt: at(0),
+        submittedAt: at(2),
+        ...(status === "filled" ? { filledAt: at(5) } : {}),
+        ...(status === "rejected" ? { rejectedAt: at(3) } : {}),
+        lastUpdatedAt: at(status === "rejected" ? 3 : 5),
+        revision: revision(1),
+      });
+      if (filledQuantity > 0) {
+        fills.push({
+          id: entityId("fill", `fill_${tag}_${sequence}_${orderIndex}`),
+          orderId,
+          portfolioId,
+          runId,
+          quantity: filledQuantity,
+          price: fillPrice,
+          fees: 0,
+          executedAt: at(5),
+          revision: revision(1),
+        });
+      }
+    });
+
+    let positionsMarketValue: number;
+    let unrealizedPnl: number;
+    if (isLast) {
+      const heldCount = Math.min(universe.length, openingCount + 2);
+      const weights = Array.from({ length: heldCount }, () => 0.7 + random() * 0.6);
+      const weightTotal = weights.reduce((sum, value) => sum + value, 0);
+      const investedShare = 0.9;
+      currentPositions = weights.map((weight, index) => {
+        const [symbol, displayName] = universe[index];
+        const markPrice = priceAt(index, runIndex, runTimes.length);
+        const quantity = Math.max(1, Math.floor((accountValue * investedShare * (weight / weightTotal)) / markPrice));
+        const marketValue = quantity * markPrice;
+        const gain = -0.03 + random() * 0.22;
+        const averageCost = round2(markPrice / (1 + gain));
+        return {
+          id: entityId("position", `position_${tag}_${symbol.toLowerCase().replace(/[^a-z0-9]/g, "")}`),
+          portfolioId,
+          accountSnapshotId: snapshotId,
+          instrumentKey: `US:${symbol}`,
+          symbol,
+          displayName,
+          quantity,
+          averageCost,
+          markPrice,
+          marketValue,
+          realizedPnl: 0,
+          unrealizedPnl: marketValue - quantity * averageCost,
+          weight: 0,
+          dailyPnl: round2(marketValue * (gaussian(random) * 0.006)),
+          availableToClose: quantity,
+          revision: revision(1),
+        } satisfies PositionRecord;
+      });
+      positionsMarketValue = currentPositions.reduce((sum, position) => sum + position.marketValue, 0);
+      unrealizedPnl = currentPositions.reduce((sum, position) => sum + position.unrealizedPnl, 0);
+      currentPositions = currentPositions.map((position) => ({
+        ...position,
+        weight: position.marketValue / accountValue,
+      }));
+      finalDailyPnl = currentPositions.reduce((sum, position) => sum + position.dailyPnl, 0);
+    } else {
+      positionsMarketValue = round2(accountValue * 0.9);
+      unrealizedPnl = round2(profit * 0.55);
+    }
+    const cash = accountValue - positionsMarketValue;
+
+    accountSnapshots.push({
+      id: snapshotId,
+      portfolioId,
+      asOf: completedAt,
+      currency: "USD",
+      cash,
+      reservedCash: 0,
+      buyingPower: cash,
+      positionsMarketValue,
+      grossExposureValue: positionsMarketValue,
+      netExposureValue: positionsMarketValue,
+      accountValue,
+      netContributions: 100_000,
+      realizedPnl: profit - unrealizedPnl,
+      unrealizedPnl,
+      income: 0,
+      fees: 0,
+      dailyPnlExFlows: isLast ? finalDailyPnl : accountValue - previousValue,
+      cumulativeTimeWeightedReturn: profit / 100_000,
+      sourceRunId: runId,
+      revision: revision(1),
+    });
+    runs.push({
+      id: runId,
+      portfolioId,
+      deploymentId,
+      strategyId,
+      scheduleId,
+      benchmarkId: WORKSPACE_DEMO_IDS.spyBenchmark,
+      benchmarkObservationId: observationId,
+      sequence,
+      scheduledFor,
+      startedAt,
+      completedAt,
+      dataCutoff: isoTimestamp(new Date(scheduledMs - 15 * 60_000).toISOString()),
+      status: "completed",
+      evaluatedUniverseCount: 55 + Math.floor(random() * 25),
+      beforeAccountSnapshotId: previousSnapshotId,
+      afterAccountSnapshotId: snapshotId,
+      decisionIds: runDecisionIds,
+      orderIds: runOrderIds,
+      revision: revision(1),
+    });
+    observations.push({
+      id: observationId,
+      benchmarkId: WORKSPACE_DEMO_IDS.spyBenchmark,
+      portfolioId,
+      runId,
+      observedAt: completedAt,
+      normalizedValue: round2((100_000 * spyLevelAt(scheduledMs)) / spyAtLaunch),
+      revision: revision(1),
+    });
+    previousSnapshotId = snapshotId;
+  });
+
+  return {
+    runs,
+    observations,
+    accountSnapshots,
+    decisions,
+    orders,
+    fills,
+    positions: currentPositions,
   };
 }
 

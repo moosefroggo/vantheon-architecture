@@ -957,11 +957,6 @@ const toneClass: Record<Tone, string> = {
   down: "text-[var(--status-failed)]",
   neutral: "text-foreground",
 }
-const toneRule: Record<Tone, string> = {
-  up: "border-l-[var(--status-active)]",
-  down: "border-l-[var(--status-failed)]",
-  neutral: "border-l-[var(--chart-1)]",
-}
 
 function Sparkline({ values, tone }: { values: readonly number[]; tone: Tone }) {
   const id = useId()
@@ -999,7 +994,7 @@ function MetricTile({
   series?: readonly number[]
 }) {
   return (
-    <div className={"min-w-0 rounded-lg border border-l-2 bg-card px-3 py-2.5 " + toneRule[tone]}>
+    <div className={"min-w-0 rounded-lg border bg-card px-3 py-2.5"}>
       <p className="truncate text-[0.6875rem] font-medium uppercase tracking-[0.1em] text-muted-foreground">{label}</p>
       <p className={"mt-0.5 font-mono text-xl font-light tabular-nums " + toneClass[tone]}>{value}</p>
       {series ? <Sparkline values={series} tone={tone} /> : <div className="h-8" aria-hidden="true" />}

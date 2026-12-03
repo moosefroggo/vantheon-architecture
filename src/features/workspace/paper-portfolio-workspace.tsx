@@ -200,6 +200,9 @@ export type PaperPortfolioWorkspaceProps = {
   onOpenPortfolio: () => void
   onOpenRuns: () => void
   onDeployLive?: () => void
+  mode?: "paper" | "live"
+  isLive?: boolean
+  onStopLive?: () => void
   lifecycleOperation?: PaperLifecycleAction | null
   onStop?: () => void
   onArchive?: () => void
@@ -237,6 +240,9 @@ export function PaperPortfolioWorkspace(props: PaperPortfolioWorkspaceProps) {
     <PortfolioOverview
       paper={paper}
       onDeployLive={props.onDeployLive}
+      mode={props.mode}
+      isLive={props.isLive}
+      onStopLive={props.onStopLive}
       lifecycleOperation={props.lifecycleOperation}
       onArchive={props.onArchive}
       onUnarchive={props.onUnarchive}
@@ -247,12 +253,18 @@ export function PaperPortfolioWorkspace(props: PaperPortfolioWorkspaceProps) {
 function PortfolioOverview({
   paper,
   onDeployLive,
+  mode = "paper",
+  isLive = false,
+  onStopLive,
   lifecycleOperation,
   onArchive,
   onUnarchive,
 }: {
   paper: PaperWorkspaceFixture
   onDeployLive?: () => void
+  mode?: "paper" | "live"
+  isLive?: boolean
+  onStopLive?: () => void
   lifecycleOperation?: PaperLifecycleAction | null
   onArchive?: () => void
   onUnarchive?: () => void
@@ -297,42 +309,63 @@ function PortfolioOverview({
   return (
     <section aria-labelledby="paper-workspace-title" className="@container/paper space-y-4">
       <WorkspacePageHeader
-        title="Portfolio"
+        title={mode === "live" ? "Live portfolio" : "Portfolio"}
         titleId="paper-workspace-title"
         titleLevel={2}
+        badges={
+          mode === "live"
+            ? [{ label: "Live · Running", variant: "secondary" }]
+            : isLive
+              ? [{ label: "Live now", variant: "secondary" }]
+              : []
+        }
         action={
-          <div className="flex flex-wrap gap-2">
-            {paper.operationalState === "archived" ? (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={lifecycleOperation !== null && lifecycleOperation !== undefined}
-                onClick={onUnarchive}
-              >
-                Unarchive
+          mode === "live" ? (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={onStopLive}>
+                Stop Live
               </Button>
-            ) : (
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {paper.operationalState === "archived" ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={lifecycleOperation !== null && lifecycleOperation !== undefined}
+                  onClick={onUnarchive}
+                >
+                  Unarchive
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={
+                    !onArchive ||
+                    (lifecycleOperation !== null && lifecycleOperation !== undefined)
+                  }
+                  onClick={onArchive}
+                >
+                  {lifecycleOperation === "archive" ? "Archiving…" : "Archive"}
+                </Button>
+              )}
               <Button
                 type="button"
-                variant="outline"
-                disabled={
-                  !onArchive ||
-                  (lifecycleOperation !== null && lifecycleOperation !== undefined)
+                disabled={!canDeployLive || isLive}
+                title={
+                  isLive
+                    ? "This portfolio is already running Live"
+                    : canDeployLive
+                      ? undefined
+                      : "Only an active Paper portfolio can deploy Live"
                 }
-                onClick={onArchive}
+                onClick={onDeployLive}
               >
-                {lifecycleOperation === "archive" ? "Archiving…" : "Archive"}
+                {isLive ? "Live now" : "Deploy Live"}
               </Button>
-            )}
-            <Button
-              type="button"
-              disabled={!canDeployLive}
-              title={canDeployLive ? undefined : "Only an active Paper portfolio can deploy Live"}
-              onClick={onDeployLive}
-            >
-              Deploy Live
-            </Button>
-          </div>
+            </div>
+          )
         }
       />
 

@@ -14,6 +14,7 @@ import {
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/system/theme"
+import { setLivePortfolioChoice, useLivePortfolioChoice } from "./live-portfolio-store"
 import { Input } from "@/components/ui/input"
 import {
   Dialog,
@@ -284,6 +285,8 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
   )
   const [profileOpen, setProfileOpen] = useState(false)
   const [resetReviewOpen, setResetReviewOpen] = useState(false)
+  const [liveReplaceReview, setLiveReplaceReview] = useState<string | null>(null)
+  const [liveStopReview, setLiveStopReview] = useState(false)
   const [evaluationReviewOpen, setEvaluationReviewOpen] = useState(false)
   const [schemaResetNotice, setSchemaResetNotice] = useState(false)
   const [bottomPanel, setBottomPanel] = useState<{
@@ -432,8 +435,25 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
       })
     return [...draftEntry, ...paperEntries]
   }, [championId, demo.scenario, scenarioChampion, workspaceFixture.draft.title])
+  const liveChoice = useLivePortfolioChoice(championId)
+  const liveDefaultId =
+    liveChoice === undefined && demo.scenario && scenarioChampion
+      ? defaultLivePortfolioId(demo.scenario, scenarioChampion.id)
+      : null
+  const effectiveLiveId = liveChoice === undefined ? liveDefaultId : liveChoice
+  const livePortfolio =
+    sessionPaperPortfolios.find(
+      (portfolio) =>
+        portfolio.id === effectiveLiveId && portfolio.operationalState === "active"
+    ) ?? null
+  const livePortfolioId = livePortfolio?.id ?? null
+  const liveStrategyId = livePortfolioId
+    ? demo.scenario?.portfolios[livePortfolioId]?.strategyId ?? null
+    : null
   const selectedStrategyId =
-    route.kind === "paper-portfolio" || route.kind === "paper-run"
+    route.kind === "live" && liveStrategyId
+      ? liveStrategyId
+      : route.kind === "paper-portfolio" || route.kind === "paper-run"
       ? demo.scenario?.portfolios[route.portfolioId]?.strategyId
       : route.kind === "draft-checkpoint"
         ? Object.values(demo.scenario?.strategies ?? {}).find(
@@ -472,7 +492,28 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
   const selectedPortfolioId =
     route.kind === "paper-portfolio" || route.kind === "paper-run"
       ? route.portfolioId
-      : null
+      : route.kind === "live"
+        ? livePortfolioId
+        : null
+
+  function deployLive(portfolioId: string) {
+    setLivePortfolioChoice(championId, portfolioId)
+    setLiveReplaceReview(null)
+    navigate(liveHref(championId))
+  }
+
+  function requestDeployLive(portfolioId: string) {
+    if (livePortfolioId && livePortfolioId !== portfolioId) {
+      setLiveReplaceReview(portfolioId)
+      return
+    }
+    deployLive(portfolioId)
+  }
+
+  function stopLive() {
+    setLivePortfolioChoice(championId, null)
+    setLiveStopReview(false)
+  }
 
   useEffect(() => {
     if (route.kind !== "paper-index") return
@@ -1412,8 +1453,20 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
                   >
                     <Radio />
                     <span>Live</span>
-                    <span className="ml-auto size-1.5 rounded-full border border-muted-foreground/50" aria-hidden="true" />
-                    <span className="sr-only">No live portfolio</span>
+                    {livePortfolioId ? (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className="status-dot-live ml-auto size-1.5 rounded-full bg-[var(--status-active)] text-[var(--status-active)]"
+                        />
+                        <span className="sr-only">Live portfolio running</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="ml-auto size-1.5 rounded-full border border-muted-foreground/50" aria-hidden="true" />
+                        <span className="sr-only">No live portfolio</span>
+                      </>
+                    )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
                 {paperLaunched ? (
@@ -1457,9 +1510,11 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
                         aria-hidden="true"
                         className={
                           "size-2 shrink-0 rounded-full " +
-                          (strategy.kind === "paper"
-                            ? "bg-[var(--status-active)]"
-                            : "bg-[var(--status-progress)]")
+                          (strategy.id === liveStrategyId
+                            ? "status-dot-live bg-[var(--status-info)] text-[var(--status-info)]"
+                            : strategy.kind === "paper"
+                              ? "bg-[var(--status-active)]"
+                              : "bg-[var(--status-progress)]")
                         }
                       />
                       <span
@@ -1474,6 +1529,11 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
                       <span className="sr-only">
                         Version {strategy.version}. {strategy.status}
                       </span>
+                      {strategy.id === liveStrategyId ? (
+                        <span className="ml-auto mr-1 rounded-full bg-[color-mix(in_oklch,var(--status-info),transparent_82%)] px-1.5 py-px text-[0.625rem] font-semibold uppercase tracking-wide text-[color-mix(in_oklch,var(--status-info),black_30%)] dark:text-[var(--status-info)]">
+                          Live
+                        </span>
+                      ) : null}
                       <VsSpy performance={strategy.performance} />
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -1542,7 +1602,7 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
           </div>
             <WorkspaceContextStatus
                 {...(activeContext === "live"
-                  ? { kind: "live" as const }
+                  ? { kind: "live" as const, running: livePortfolioId !== null }
                   : activeContext === "paper"
                     ? {
                         kind: "paper" as const,
@@ -1758,7 +1818,10 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
                     onOpenDraft={() => selectWorkspaceContext(championId, "draft")}
                     onOpenPortfolio={returnToPaperOverview}
                     onOpenRuns={openPaperRuns}
-                    onDeployLive={() => navigate(liveHref(championId))}
+                    isLive={currentPaperPortfolioId === livePortfolioId}
+                    onDeployLive={() =>
+                      currentPaperPortfolioId && requestDeployLive(currentPaperPortfolioId)
+                    }
                     lifecycleOperation={selectedPaperLifecycleOperation}
                     onStop={() => reviewPaperLifecycle("stop")}
                     onArchive={() => reviewPaperLifecycle("archive")}
@@ -1821,6 +1884,21 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
                 </div>
               ) : activeContext === "paper" ? (
                 <UnavailablePaperResource onBack={() => navigate(paperIndexHref(championId))} />
+              ) : activeContext === "live" && livePortfolio && paperView ? (
+                <div className="h-full overflow-auto p-5">
+                  <PaperPortfolioWorkspace
+                    mode="live"
+                    paper={paperView}
+                    selectedReference={selectedPaperReference}
+                    runTab={paperRunTab}
+                    onOpenDraft={() => selectWorkspaceContext(championId, "draft")}
+                    onOpenPortfolio={returnToPaperOverview}
+                    onOpenRuns={openPaperRuns}
+                    onStopLive={() => setLiveStopReview(true)}
+                    onRunTabChange={() => undefined}
+                    onSelectedReferenceChange={() => undefined}
+                  />
+                </div>
               ) : (
                 <EmptyEnvironmentWorkspace
                   environment="Live"
@@ -1893,7 +1971,7 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
                   }
                 }
               />
-            ) : activeContext === "paper" && paperView ? (
+            ) : (activeContext === "paper" || activeContext === "live") && paperView ? (
               <PaperWorkspaceBottomPanel
                 paper={paperView}
                 activeTab={paperDetailsTab}
@@ -2102,6 +2180,54 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
         </DialogContent>
       </Dialog>
 
+      <Dialog
+        open={liveReplaceReview !== null}
+        onOpenChange={(open) => !open && setLiveReplaceReview(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Replace the Live portfolio?</DialogTitle>
+            <DialogDescription>
+              Only one portfolio can run Live at a time.{" "}
+              {liveReplaceReview
+                ? `${paperPortfolios.find((portfolio) => portfolio.id === liveReplaceReview)?.label ?? "This portfolio"} will take over from ${livePortfolio?.label ?? "the current Live portfolio"}, which keeps running as Paper.`
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setLiveReplaceReview(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => liveReplaceReview && deployLive(liveReplaceReview)}
+            >
+              Make Live
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={liveStopReview} onOpenChange={setLiveStopReview}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Stop Live trading?</DialogTitle>
+            <DialogDescription>
+              {livePortfolio?.label ?? "This portfolio"} stops placing Live orders and
+              returns to Paper only. Its history stays available.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setLiveStopReview(false)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" onClick={stopLive}>
+              Stop Live
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={resetReviewOpen} onOpenChange={setResetReviewOpen}>
         <DialogContent>
           <DialogHeader>
@@ -2242,6 +2368,18 @@ function projectScenarioOntoRuntime(
       })
     ),
   }
+}
+
+/** Demo default: the strongest Mara strategy is already running Live. */
+function defaultLivePortfolioId(scenario: WorkspaceScenario, championId: string) {
+  return (
+    Object.values(scenario.portfolios).find(
+      (portfolio) =>
+        portfolio.championId === championId &&
+        portfolio.state === "active" &&
+        scenario.strategies[portfolio.strategyId]?.version === 4
+    )?.id ?? null
+  )
 }
 
 function projectEvaluation(

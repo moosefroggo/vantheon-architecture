@@ -11,7 +11,7 @@ export type WorkspaceContextStatusProps =
       marketRelevant: boolean
       marketSession: MarketSession
     }
-  | { kind: "live" }
+  | { kind: "live"; running?: boolean }
 
 export function WorkspaceContextStatus(props: WorkspaceContextStatusProps) {
   if (props.kind === "paper" && props.marketRelevant) {
@@ -25,14 +25,20 @@ export function WorkspaceContextStatus(props: WorkspaceContextStatusProps) {
         ? `Data cutoff · ${props.dataCutoff}`
         : props.kind === "paper"
           ? props.freshness
-          : "Live policy not configured"
+          : props.running
+            ? "Live · Running"
+            : "Live policy not configured"
 
   return (
     <div className="ml-auto" role="status" aria-label={label}>
       <Badge variant="outline" className="max-w-32 justify-start gap-1.5 bg-transparent text-muted-foreground sm:max-w-[18rem]">
         <span
           aria-hidden="true"
-          className="size-1.5 shrink-0 rounded-full bg-[var(--status-active)]"
+          className={
+            props.kind === "live" && !props.running
+              ? "size-1.5 shrink-0 rounded-full border border-muted-foreground/50"
+              : "size-1.5 shrink-0 rounded-full bg-[var(--status-active)]"
+          }
         />
         <span className="truncate">{label}</span>
       </Badge>

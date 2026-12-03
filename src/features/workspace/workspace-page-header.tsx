@@ -31,7 +31,7 @@ export function WorkspacePageHeader({
   return (
     <header
       className={cn(
-        "flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b lg:flex-nowrap",
+        "flex flex-wrap items-start justify-between gap-x-3 gap-y-2 lg:flex-nowrap",
         className
       )}
     >

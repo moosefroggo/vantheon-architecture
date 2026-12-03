@@ -288,6 +288,11 @@ function PortfolioOverview({
       ? (paper.account?.positionsMarketValue ?? 0) / accountValue
       : 0
   const benchmark = benchmarkFact(paper, accountValue)
+  const paperTotalReturn = paper.account?.totalReturn ?? paper.totalReturn
+  const paperGain =
+    paperTotalReturn === -1
+      ? 0
+      : accountValue - accountValue / (1 + paperTotalReturn)
   const gainers = positions.filter(
     (position) => (position.unrealizedPnl ?? 0) > 0,
   )
@@ -401,16 +406,17 @@ function PortfolioOverview({
               />
             </p>
             <p className="mt-1 text-sm tabular-nums">
-              <Money
-                value={paper.account?.dailyPnl ?? paper.dailyPnl}
-                currency={currency}
-                showSign
-                maximumFractionDigits={2}
-              />{" "}
-              (
+              Paper{" "}
               <Percentage
                 value={paper.account?.totalReturn ?? paper.totalReturn}
                 showSign
+              />{" "}
+              (
+              <Money
+                value={paperGain}
+                currency={currency}
+                showSign
+                maximumFractionDigits={2}
               />
               )
             </p>

@@ -1351,6 +1351,7 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
       </a>
 
       <Sidebar
+        variant="inset"
         collapsible="offcanvas"
         role="navigation"
         aria-label="Champion workspace navigation"
@@ -1425,9 +1426,17 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
                     >
                       <span
                         aria-hidden="true"
-                        className="grid size-7 shrink-0 place-items-center rounded-md border bg-background text-[0.6875rem] font-semibold tabular-nums"
+                        className="relative grid size-7 shrink-0 place-items-center rounded-md border bg-background font-mono text-[0.6875rem] font-medium tabular-nums"
                       >
                         V{strategy.version}
+                        <span
+                          className={
+                            "absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-sidebar " +
+                            (strategy.kind === "paper"
+                              ? "bg-[var(--status-active)]"
+                              : "bg-[var(--status-progress)]")
+                          }
+                        />
                       </span>
                       <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
                         <span className="truncate" title={strategy.title}>
@@ -1490,18 +1499,50 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
         </SidebarFooter>
       </Sidebar>
 
-      <SidebarInset className="h-svh min-h-0 overflow-hidden">
-        <div className="shrink-0 border-b px-5 pt-2 sm:pt-3">
-          <div className="flex items-center gap-3">
+      <SidebarInset className="h-svh min-h-0 overflow-hidden border-border/70 md:peer-data-[variant=inset]:h-[calc(100svh-1rem)] md:peer-data-[variant=inset]:border xl:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-5 py-2 md:h-12 md:flex-nowrap md:py-0">
             <DesktopSidebarReopenTrigger />
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="rounded-md border bg-muted/40 px-2 py-0.5 text-xs font-semibold tabular-nums">
+              <span className="rounded-md border bg-muted/40 px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium tabular-nums text-muted-foreground">
                 V{selectedStrategy.version}
               </span>
-              <h1 className="min-w-0 truncate text-base font-semibold">
+              <h1 className="min-w-0 truncate text-sm font-semibold tracking-tight">
                 {selectedStrategy.title}
               </h1>
             </div>
+            <div
+            className={
+              activeContext === "live"
+                ? "order-last flex basis-full items-center md:hidden"
+                : "order-last flex basis-full items-center gap-1 md:order-none md:basis-auto"
+            }
+          >
+            <SidebarTrigger className="md:hidden" />
+            {activeContext !== "live" ? (
+              <Tabs
+                value={activeContext}
+                onValueChange={(value) =>
+                  selectWorkspaceContext(championId, value as WorkspaceContext)
+                }
+              >
+                <TabsList>
+                  <TabsTrigger
+                    value="draft"
+                    onClick={() => selectWorkspaceContext(championId, "draft")}
+                  >
+                    {selectedStrategy.kind === "paper" ? "Strategy" : "Drafting"}
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="paper"
+                    onClick={() => selectWorkspaceContext(championId, "paper")}
+                  >
+                    Paper
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            ) : null}
+          </div>
             <WorkspaceContextStatus
                 {...(activeContext === "live"
                   ? { kind: "live" as const }
@@ -1523,41 +1564,8 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
                       : { kind: "draft" as const, label: localSaveStatus })}
             />
           </div>
-          <div
-            className={
-              activeContext === "live"
-                ? "mt-1 flex items-center sm:mt-1.5 md:hidden"
-                : "mt-1 flex items-center gap-1 sm:mt-1.5"
-            }
-          >
-            <SidebarTrigger className="md:hidden" />
-            {activeContext !== "live" ? (
-              <Tabs
-                value={activeContext}
-                onValueChange={(value) =>
-                  selectWorkspaceContext(championId, value as WorkspaceContext)
-                }
-              >
-                <TabsList variant="line">
-                  <TabsTrigger
-                    value="draft"
-                    onClick={() => selectWorkspaceContext(championId, "draft")}
-                  >
-                    {selectedStrategy.kind === "paper" ? "Strategy" : "Drafting"}
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="paper"
-                    onClick={() => selectWorkspaceContext(championId, "paper")}
-                  >
-                    Paper
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-            ) : null}
-          </div>
-        </div>
 
-        <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
+        <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div
               id="primary-workspace"
@@ -1964,6 +1972,8 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
               />
             ) : null}
           </div>
+        </div>
+        </div>
 
           <WorkspaceChampionDock
             championId={championId}
@@ -2011,7 +2021,6 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
               }))
             }
           />
-        </div>
       </SidebarInset>
 
       <EvaluationPreflightDialog

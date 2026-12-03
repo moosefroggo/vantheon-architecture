@@ -29,8 +29,12 @@ export function WorkspaceContextStatus(props: WorkspaceContextStatusProps) {
 
   return (
     <div className="ml-auto" role="status" aria-label={label}>
-      <Badge variant="outline" className="max-w-28 justify-start truncate sm:max-w-[18rem]">
-        {label}
+      <Badge variant="outline" className="max-w-32 justify-start gap-1.5 bg-transparent text-muted-foreground sm:max-w-[18rem]">
+        <span
+          aria-hidden="true"
+          className="size-1.5 shrink-0 rounded-full bg-[var(--status-active)]"
+        />
+        <span className="truncate">{label}</span>
       </Badge>
     </div>
   )

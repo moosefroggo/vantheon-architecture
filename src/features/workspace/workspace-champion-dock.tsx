@@ -92,15 +92,15 @@ export function WorkspaceChampionDock({
       aria-label={`${assistantName} conversation`}
       className={
         effectiveCollapsed
-          ? "fixed right-4 bottom-4 z-40 flex w-32 xl:static xl:h-auto xl:w-[26rem] xl:p-3 2xl:w-[28rem]"
-          : "fixed inset-x-2 bottom-2 z-40 flex h-[min(36rem,78svh)] xl:static xl:h-auto xl:w-[26rem] xl:p-3 2xl:w-[28rem]"
+          ? "fixed right-4 bottom-4 z-40 flex w-32 xl:static xl:h-auto xl:w-[26rem] xl:border-l xl:bg-card/40 xl:p-0 2xl:w-[28rem]"
+          : "fixed inset-x-2 bottom-2 z-40 flex h-[min(36rem,78svh)] xl:static xl:h-auto xl:w-[26rem] xl:border-l xl:bg-card/40 xl:p-0 2xl:w-[28rem]"
       }
     >
       <Card
         className={
           effectiveCollapsed
-            ? "relative min-h-0 flex-1 rounded-full shadow-lg xl:rounded-xl xl:shadow-xs"
-            : "min-h-0 flex-1 shadow-xl xl:shadow-xs"
+            ? "relative min-h-0 flex-1 rounded-full shadow-lg xl:rounded-none xl:border-0 xl:bg-transparent xl:shadow-none xl:ring-0"
+            : "min-h-0 flex-1 shadow-xl xl:rounded-none xl:border-0 xl:bg-transparent xl:shadow-none xl:ring-0"
         }
       >
         {effectiveCollapsed ? (
@@ -120,11 +120,14 @@ export function WorkspaceChampionDock({
               : undefined
           }
         >
-          <div>
+          <div className="flex items-center gap-2.5">
+            <AtlasMark />
+            <div className="min-w-0">
             <CardTitle>{assistantName}</CardTitle>
             <CardDescription className={effectiveCollapsed ? "hidden xl:block" : undefined}>
               {viewedContext}
             </CardDescription>
+            </div>
           </div>
           <CardAction className={effectiveCollapsed ? "self-center xl:self-start" : undefined}>
             <div className="flex items-center gap-1">
@@ -132,6 +135,7 @@ export function WorkspaceChampionDock({
                 variant="secondary"
                 className={effectiveCollapsed ? "hidden xl:inline-flex" : undefined}
               >
+                <span aria-hidden="true" className="status-dot-live size-1.5 rounded-full bg-[var(--status-active)] text-[var(--status-active)]" />
                 Active
               </Badge>
               <Button
@@ -156,14 +160,17 @@ export function WorkspaceChampionDock({
             <div role="log" aria-live="polite" className="space-y-4 pr-3">
               {exchanges.length ? (
                 exchanges.map((exchange) => (
-                  <div key={exchange.id} className="space-y-4">
+                  <div key={exchange.id} className="space-y-4 animate-in fade-in-0 slide-in-from-bottom-1 duration-300">
                     <div className="flex justify-end">
                       <div className="max-w-[88%] rounded-2xl bg-primary px-4 py-2.5 text-sm text-primary-foreground">
                         {exchange.request}
                       </div>
                     </div>
                     <div className="min-w-0 space-y-1">
-                      <p className="text-xs font-medium">Atlas</p>
+                      <p className="flex items-center gap-1.5 text-[0.6875rem] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                        <AtlasMark size="sm" />
+                        Atlas
+                      </p>
                       <div className="space-y-3">
                         {exchange.response.map((part, index) =>
                           part.kind === "text" ? (
@@ -198,12 +205,33 @@ export function WorkspaceChampionDock({
                     </div>
                   </div>
                 ))
-              ) : composerContext.toLowerCase().includes("paper") ? null : (
-                <div className="min-w-0 space-y-1">
-                  <p className="text-xs font-medium">Atlas</p>
-                  <p className="text-sm leading-relaxed">
-                    {contextualPrompt(composerContext)}
-                  </p>
+              ) : (
+                <div className="min-w-0 animate-in fade-in-0 slide-in-from-bottom-1 space-y-4 duration-500">
+                  <div className="space-y-1">
+                    <p className="flex items-center gap-1.5 text-[0.6875rem] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                      <AtlasMark size="sm" />
+                      Atlas
+                    </p>
+                    <p className="text-sm font-medium">{greeting(composerContext)}</p>
+                    <p className="text-sm leading-relaxed text-muted-foreground">
+                      {contextualPrompt(composerContext)}
+                    </p>
+                  </div>
+                  <div className="motion-list flex flex-col items-start gap-1.5">
+                    {suggestions(composerContext).map((suggestion) => (
+                      <button
+                        key={suggestion}
+                        type="button"
+                        onClick={() => {
+                          onMessageChange(suggestion)
+                          inputRef.current?.focus()
+                        }}
+                        className="rounded-full border bg-background px-3 py-1.5 text-left text-[0.8125rem] text-foreground/80 hover:border-foreground/20 hover:bg-muted hover:text-foreground"
+                      >
+                        {suggestion}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -317,4 +345,48 @@ function contextualPlaceholder(context: string) {
   if (normalized.includes("live")) return "Ask Atlas about Live readiness…"
   if (normalized.includes("document")) return "Ask Atlas about the strategy document…"
   return "Build or change this strategy with Atlas…"
+}
+
+function AtlasMark({ size = "md" }: { size?: "sm" | "md" }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={
+        (size === "sm" ? "size-4 " : "size-7 ") +
+        "relative inline-flex shrink-0 items-center justify-center rounded-full bg-[conic-gradient(from_200deg,var(--status-info),var(--status-active),var(--status-progress),var(--status-info))] shadow-[inset_0_0_0_1px_oklch(1_0_0/35%)]"
+      }
+    >
+      <span
+        className={
+          (size === "sm" ? "size-1.5 " : "size-2.5 ") + "rounded-full bg-background/90"
+        }
+      />
+    </span>
+  )
+}
+
+function greeting(context: string) {
+  const normalized = context.toLowerCase()
+
+  if (normalized.includes("paper")) return "Paper’s running. What are we checking?"
+  if (normalized.includes("live")) return "Let’s make sure you’re ready."
+  if (normalized.includes("dry run") || normalized.includes("· run ")) {
+    return "Let’s see why this run did what it did."
+  }
+  return "What are we building today?"
+}
+
+function suggestions(context: string): readonly string[] {
+  const normalized = context.toLowerCase()
+
+  if (normalized.includes("paper")) {
+    return ["How are we doing against SPY?", "Which position is hurting most?", "Compare the last two runs"]
+  }
+  if (normalized.includes("live")) {
+    return ["What blocks going live?", "Walk me through the risk limits"]
+  }
+  if (normalized.includes("dry run") || normalized.includes("· run ")) {
+    return ["Why did the last candidate fail?", "Which rule drove most orders?", "Carry this into the draft"]
+  }
+  return ["Tighten the risk rules", "Explain this strategy in plain English", "What would hurt it most?"]
 }

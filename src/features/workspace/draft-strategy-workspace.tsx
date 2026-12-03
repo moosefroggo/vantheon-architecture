@@ -4,12 +4,12 @@ import { Play } from "lucide-react"
 
 import { StrategyDocument } from "@/components/domain/strategy/strategy-document"
 import { StrategySummary } from "@/components/domain/strategy/strategy-summary"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 import type { WorkspaceDraftFixture } from "./workspace-fixtures"
-import { WorkspacePageHeader } from "./workspace-page-header"
 
 export type DraftDecisionSelection = {
   checkpoint: string
@@ -58,39 +58,30 @@ export function DraftStrategyWorkspace({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <WorkspacePageHeader
-        badges={[
-          ...(readOnly
-            ? [{ label: "Read only", variant: "outline" as const }]
-            : []),
-        ]}
-        details={draft.objective}
-        action={
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              data-workbench-action="dry-run"
-              onClick={onRunEvaluation}
-              disabled={authorityOperation !== null}
-            >
-              <Play />
-              {evaluationPending ? "Running…" : "Dry Run"}
-            </Button>
-          </div>
-        }
-        className="px-5 py-3 sm:py-4"
-      />
-
       <Tabs
         value={activeTab}
         onValueChange={(value) => onActiveTabChange(value as DraftSurfaceTab)}
         className="flex min-h-0 flex-1 flex-col gap-0"
       >
-        <div className="border-b px-5 py-2 sm:py-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-5 py-2.5">
           <TabsList>
             <TabsTrigger value="summary">Summary</TabsTrigger>
             <TabsTrigger value="document">Document</TabsTrigger>
           </TabsList>
+          {readOnly ? <Badge variant="outline">Read only</Badge> : null}
+          <p className="order-last basis-full text-sm text-muted-foreground md:order-none md:min-w-0 md:basis-0 md:flex-1 md:truncate">
+            {draft.objective}
+          </p>
+          <Button
+            type="button"
+            data-workbench-action="dry-run"
+            onClick={onRunEvaluation}
+            disabled={authorityOperation !== null}
+            className="ml-auto md:ml-0"
+          >
+            <Play />
+            {evaluationPending ? "Running…" : "Dry Run"}
+          </Button>
         </div>
 
         <ScrollArea className="min-h-0 flex-1">

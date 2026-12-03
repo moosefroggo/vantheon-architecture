@@ -6,9 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import {
   Archive,
-  ArrowDownRight,
   ArrowRight,
-  ArrowUpRight,
   CircleUserRound,
   House,
   Radio,
@@ -1345,7 +1343,7 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
   return (
     <SidebarProvider
       className="h-svh overflow-hidden"
-      style={{ "--sidebar-width": "17rem" } as CSSProperties}
+      style={{ "--sidebar-width": "18.5rem" } as CSSProperties}
     >
       <a
         href="#primary-workspace"
@@ -1464,6 +1462,12 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
                             : "bg-[var(--status-progress)]")
                         }
                       />
+                      <span
+                        aria-hidden="true"
+                        className="w-6 shrink-0 font-mono text-[0.6875rem] tabular-nums text-sidebar-foreground/55"
+                      >
+                        V{strategy.version}
+                      </span>
                       <span className="min-w-0 truncate" title={`V${strategy.version} \u00b7 ${strategy.title}`}>
                         {strategy.title}
                       </span>
@@ -2822,7 +2826,6 @@ function VsSpy({ performance }: { performance?: { portfolio: number; spy: number
   const label = flat
     ? "Awaiting first run"
     : `${points > 0 ? "+" : "\u2212"}${Math.abs(points).toFixed(1)} pts vs SPY`
-  const Icon = tone === "up" ? ArrowUpRight : tone === "down" ? ArrowDownRight : null
 
   return (
     <span
@@ -2837,9 +2840,8 @@ function VsSpy({ performance }: { performance?: { portfolio: number; spy: number
             : "text-muted-foreground")
       }
     >
-      {Icon ? <Icon aria-hidden="true" className="size-3" /> : null}
       <span aria-hidden="true">
-        {flat ? "\u2014" : `${Math.abs(points).toFixed(1)}`}
+        {flat ? "\u2014" : `${points > 0 ? "+" : "\u2212"}${Math.abs(points).toFixed(1)}%`}
       </span>
       <span className="sr-only">{label}</span>
     </span>
@@ -3010,7 +3012,7 @@ function UnavailableChampionWorkspace({ championId }: { championId: string }) {
   return (
     <SidebarProvider
       className="h-svh overflow-hidden"
-      style={{ "--sidebar-width": "17rem" } as CSSProperties}
+      style={{ "--sidebar-width": "18.5rem" } as CSSProperties}
     >
       <Sidebar collapsible="offcanvas" role="navigation" aria-label="Champion workspace navigation">
         <SidebarHeader>

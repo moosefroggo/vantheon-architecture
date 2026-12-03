@@ -6,9 +6,12 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import {
   Archive,
+  ArrowDownRight,
   ArrowRight,
+  ArrowUpRight,
   CircleUserRound,
-  LayoutGrid,
+  House,
+  Radio,
 } from "lucide-react"
 
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -88,7 +91,6 @@ import {
   type WorkspaceEvidenceTab,
 } from "./workspace-evidence-panel"
 import { WorkspaceContextStatus } from "./workspace-context-status"
-import { WorkspaceEnvironmentNavigationItem } from "./workspace-environment-navigation-item"
 import { WorkspacePageHeader } from "./workspace-page-header"
 import {
   WORKSPACE_DEMO_IDS,
@@ -234,6 +236,7 @@ type DemoStrategyNavigationEntry = {
   draftHref: string
   paperHref?: string
   kind: "draft" | "paper"
+  performance?: { portfolio: number; spy: number }
 }
 
 function DesktopSidebarReopenTrigger() {
@@ -422,6 +425,7 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
           title: strategy.strategy.title,
           version: strategy.version,
           status: paperSidebarStatus(scenario, portfolio),
+          performance: paperSidebarPerformance(scenario, portfolio),
           href: paperPortfolioHref(championId, portfolio.id),
           draftHref: checkpointHref(championId, strategy.sourceCheckpointId),
           paperHref: paperPortfolioHref(championId, portfolio.id),
@@ -1356,9 +1360,9 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
         role="navigation"
         aria-label="Champion workspace navigation"
       >
-        <SidebarHeader>
-          <div className="flex items-start justify-between">
-            <span className="px-2 pt-1 text-xs font-semibold uppercase tracking-[0.18em]">
+        <SidebarHeader className="gap-1 pb-1">
+          <div className="flex items-center justify-between">
+            <span className="px-2 text-[0.6875rem] font-semibold uppercase tracking-[0.2em]">
               Vantheon
             </span>
             <SidebarTrigger className="max-md:hidden" />
@@ -1367,7 +1371,16 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
             value={championId}
             onValueChange={(value) => value && selectChampion(value)}
           >
-            <SelectTrigger className="w-full" aria-label="Champion workspace">
+            <SelectTrigger
+              className="h-9 w-full border-transparent bg-transparent px-2 shadow-none hover:bg-sidebar-accent"
+              aria-label="Champion workspace"
+            >
+              <span
+                aria-hidden="true"
+                className="mr-1 grid size-5 shrink-0 place-items-center rounded-md bg-foreground text-[0.625rem] font-semibold text-background"
+              >
+                {workspaceFixture.champion.name.slice(0, 1)}
+              </span>
               <SelectValue>{workspaceFixture.champion.name}</SelectValue>
             </SelectTrigger>
             <SelectContent align="start">
@@ -1385,38 +1398,56 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
         </SidebarHeader>
 
         <SidebarContent>
-          <SidebarGroup>
+          <SidebarGroup className="pt-1">
             <SidebarGroupContent>
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuButton onClick={() => navigate("/champions")}>
-                    <LayoutGrid />
+                    <House />
                     <span>All Champions</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={activeContext === "live"}
+                    onClick={() => selectWorkspaceContext(championId, "live")}
+                  >
+                    <Radio />
+                    <span>Live</span>
+                    <span className="ml-auto size-1.5 rounded-full border border-muted-foreground/50" aria-hidden="true" />
+                    <span className="sr-only">No live portfolio</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                {paperLaunched ? (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      isActive={route.kind === "paper-archived"}
+                      onClick={() => navigate(paperArchivedHref(championId))}
+                    >
+                      <Archive />
+                      <span>Archived Paper</span>
+                      <span className="ml-auto font-mono text-[0.6875rem] tabular-nums text-sidebar-foreground/60">
+                        {
+                          paperPortfolios.filter(
+                            (portfolio) => portfolio.operationalState === "archived"
+                          ).length
+                        }
+                        <span className="sr-only"> retained</span>
+                      </span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ) : null}
               </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-
-          <SidebarGroup>
-            <SidebarGroupContent>
-              <WorkspaceEnvironmentNavigationItem
-                label="Live"
-                status={{ kind: "empty", environment: "live" }}
-                active={activeContext === "live"}
-                onClick={() => selectWorkspaceContext(championId, "live")}
-              />
             </SidebarGroupContent>
           </SidebarGroup>
 
           <SidebarGroup>
             <SidebarGroupLabel>Strategies</SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu>
+              <SidebarMenu className="motion-list">
                 {strategyEntries.map((strategy) => (
                   <SidebarMenuItem key={strategy.id}>
                     <SidebarMenuButton
-                      size="lg"
                       isActive={
                         strategy.id === selectedStrategy.id &&
                         activeContext !== "live" &&
@@ -1426,73 +1457,35 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
                     >
                       <span
                         aria-hidden="true"
-                        className="relative grid size-7 shrink-0 place-items-center rounded-md border bg-background font-mono text-[0.6875rem] font-medium tabular-nums"
-                      >
-                        V{strategy.version}
-                        <span
-                          className={
-                            "absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-sidebar " +
-                            (strategy.kind === "paper"
-                              ? "bg-[var(--status-active)]"
-                              : "bg-[var(--status-progress)]")
-                          }
-                        />
+                        className={
+                          "size-2 shrink-0 rounded-full " +
+                          (strategy.kind === "paper"
+                            ? "bg-[var(--status-active)]"
+                            : "bg-[var(--status-progress)]")
+                        }
+                      />
+                      <span className="min-w-0 truncate" title={`V${strategy.version} \u00b7 ${strategy.title}`}>
+                        {strategy.title}
                       </span>
-                      <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
-                        <span className="truncate" title={strategy.title}>
-                          {strategy.title}
-                        </span>
-                        <span className="truncate text-xs text-sidebar-foreground/70">
-                          {strategy.status}
-                        </span>
+                      <span className="sr-only">
+                        Version {strategy.version}. {strategy.status}
                       </span>
+                      <VsSpy performance={strategy.performance} />
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
-
-          {paperLaunched ? (
-            <SidebarGroup>
-              <SidebarGroupLabel>Archive</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu className="motion-list">
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      isActive={route.kind === "paper-archived"}
-                      onClick={() => navigate(paperArchivedHref(championId))}
-                    >
-                      <Archive />
-                      <span className="grid min-w-0 flex-1 text-left leading-tight">
-                        <span>Archived Paper</span>
-                        <span className="text-xs text-sidebar-foreground/70">
-                          {
-                            paperPortfolios.filter(
-                              (portfolio) => portfolio.operationalState === "archived"
-                            ).length
-                          }{" "}
-                          retained
-                        </span>
-                      </span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          ) : null}
         </SidebarContent>
 
-        <SidebarFooter className="border-t">
+        <SidebarFooter>
           <SidebarMenu>
-            <SidebarMenuItem>
+            <SidebarMenuItem className="flex items-center gap-1">
               <SidebarMenuButton onClick={() => setProfileOpen(true)}>
                 <CircleUserRound />
                 <span>Profile</span>
               </SidebarMenuButton>
-            </SidebarMenuItem>
-            <SidebarMenuItem className="flex items-center justify-between">
-              <span className="px-2 text-xs text-muted-foreground">Theme</span>
               <ThemeToggle />
             </SidebarMenuItem>
           </SidebarMenu>
@@ -2792,6 +2785,23 @@ function computeMaxDrawdown(values: number[]) {
   return drawdown
 }
 
+function paperSidebarPerformance(
+  scenario: WorkspaceScenario,
+  portfolio: PaperPortfolioRecord
+): { portfolio: number; spy: number } | undefined {
+  if (portfolio.state !== "active") return undefined
+  const account = scenario.accountSnapshots[portfolio.currentAccountSnapshotId]
+  const benchmarkPoints = Object.values(scenario.benchmarkObservations)
+    .filter((point) => point.portfolioId === portfolio.id)
+    .sort((left, right) => left.observedAt.localeCompare(right.observedAt))
+  const firstBenchmark = benchmarkPoints[0]?.normalizedValue
+  const lastBenchmark = benchmarkPoints.at(-1)?.normalizedValue
+  return {
+    portfolio: account?.cumulativeTimeWeightedReturn ?? 0,
+    spy: firstBenchmark && lastBenchmark ? lastBenchmark / firstBenchmark - 1 : 0,
+  }
+}
+
 function paperSidebarStatus(
   scenario: WorkspaceScenario,
   portfolio: PaperPortfolioRecord
@@ -2799,17 +2809,34 @@ function paperSidebarStatus(
   if (portfolio.state !== "active") {
     return `Paper · ${titleCase(portfolio.state)}`
   }
-  const account = scenario.accountSnapshots[portfolio.currentAccountSnapshotId]
-  const portfolioReturn = account?.cumulativeTimeWeightedReturn ?? 0
-  const benchmarkPoints = Object.values(scenario.benchmarkObservations)
-    .filter((point) => point.portfolioId === portfolio.id)
-    .sort((left, right) => left.observedAt.localeCompare(right.observedAt))
-  const firstBenchmark = benchmarkPoints[0]?.normalizedValue
-  const lastBenchmark = benchmarkPoints.at(-1)?.normalizedValue
-  const spyReturn = firstBenchmark && lastBenchmark
-    ? lastBenchmark / firstBenchmark - 1
-    : 0
-  return `Paper ${formatSignedPercent(portfolioReturn)} · SPY ${formatSignedPercent(spyReturn)}`
+  const performance = paperSidebarPerformance(scenario, portfolio)
+  return `Paper ${formatSignedPercent(performance?.portfolio ?? 0)} · SPY ${formatSignedPercent(performance?.spy ?? 0)}`
+}
+
+/** One number: how far Paper is ahead of (or behind) SPY, in percentage points. */
+function VsSpy({ performance }: { performance?: { portfolio: number; spy: number } }) {
+  if (!performance) return null
+  const flat = Math.abs(performance.portfolio) < 1e-9
+  const points = (performance.portfolio - performance.spy) * 100
+  const tone = flat || Math.abs(points) < 0.1 ? "flat" : points > 0 ? "up" : "down"
+  const label = flat
+    ? "Awaiting first run"
+    : `${points > 0 ? "+" : "\u2212"}${Math.abs(points).toFixed(1)} pts vs SPY`
+  const Icon = tone === "up" ? ArrowUpRight : tone === "down" ? ArrowDownRight : null
+
+  return (
+    <span
+      title={`Paper ${formatSignedPercent(performance.portfolio)} \u00b7 SPY ${formatSignedPercent(performance.spy)}`}
+      data-tone={tone}
+      className="vs-spy ml-auto inline-flex shrink-0 items-center gap-0.5 font-mono text-[0.6875rem] tabular-nums"
+    >
+      {Icon ? <Icon aria-hidden="true" className="size-3" /> : null}
+      <span aria-hidden="true">
+        {flat ? "\u2014" : `${Math.abs(points).toFixed(1)}`}
+      </span>
+      <span className="sr-only">{label}</span>
+    </span>
+  )
 }
 
 function formatSignedPercent(value: number) {

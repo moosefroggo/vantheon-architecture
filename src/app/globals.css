@@ -265,3 +265,10 @@ body {
 .atlas-orb.size-4::after {
   display: none;
 }
+
+/* ---------- Paper vs SPY delta ---------- */
+.vs-spy[data-tone="up"] { color: color-mix(in oklch, var(--status-active), black 38%); }
+.vs-spy[data-tone="down"] { color: color-mix(in oklch, var(--status-failed), black 8%); }
+.vs-spy[data-tone="flat"] { color: var(--muted-foreground); }
+.dark .vs-spy[data-tone="up"] { color: var(--status-active); }
+.dark .vs-spy[data-tone="down"] { color: var(--status-failed); }

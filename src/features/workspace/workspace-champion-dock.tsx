@@ -351,17 +351,8 @@ function AtlasMark({ size = "md" }: { size?: "sm" | "md" }) {
   return (
     <span
       aria-hidden="true"
-      className={
-        (size === "sm" ? "size-4 " : "size-7 ") +
-        "relative inline-flex shrink-0 items-center justify-center rounded-full bg-[conic-gradient(from_200deg,var(--status-info),var(--status-active),var(--status-progress),var(--status-info))] shadow-[inset_0_0_0_1px_oklch(1_0_0/35%)]"
-      }
-    >
-      <span
-        className={
-          (size === "sm" ? "size-1.5 " : "size-2.5 ") + "rounded-full bg-background/90"
-        }
-      />
-    </span>
+      className={(size === "sm" ? "size-4 " : "size-8 ") + "atlas-orb"}
+    />
   )
 }
 

@@ -1515,7 +1515,7 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
             className={
               activeContext === "live"
                 ? "order-last flex basis-full items-center md:hidden"
-                : "order-last flex basis-full items-center gap-1 md:order-none md:basis-auto"
+                : "order-last flex basis-full items-center gap-1 md:basis-auto"
             }
           >
             <SidebarTrigger className="md:hidden" />

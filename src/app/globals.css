@@ -265,3 +265,12 @@ body {
 .atlas-orb.size-4::after {
   display: none;
 }
+
+/* ---------- Chart reveal ---------- */
+@keyframes chart-reveal {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+.chart-reveal {
+  animation: chart-reveal 900ms var(--ease-out) both;
+}

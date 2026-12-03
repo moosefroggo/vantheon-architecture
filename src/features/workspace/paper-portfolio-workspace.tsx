@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, type ReactNode } from "react"
+import { useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react"
 import {
   ArrowRight,
   ChevronDown,
@@ -379,6 +379,8 @@ function PortfolioOverview({
         </section>
       ) : null}
 
+      <MetricStrip paper={paper} accountValue={accountValue} deployed={deployed} />
+
       <section
         className="rounded-lg border p-4"
         aria-labelledby="account-value-title"
@@ -750,6 +752,10 @@ function MirrorPortfolioChart({
   range: PortfolioRange
   view: PaperChartView
 }) {
+  const gradientId = useId()
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const [hover, setHover] = useState<number | null>(null)
+  const currency = paper.currency ?? "USD"
   const portfolioPoints = useMemo(
     () => filterRange(paper.equityHistory ?? [], range),
     [paper.equityHistory, range],
@@ -787,58 +793,153 @@ function MirrorPortfolioChart({
   const values = [...plottedPortfolio, ...plottedBenchmark].map((point) => point.value)
   const min = Math.min(...values)
   const max = Math.max(...values)
-  const span = Math.max(max - min, 1)
+  const span = Math.max(max - min, 1e-9)
   const polyline = chartPolyline(plottedPortfolio, min, span)
   const benchmarkPolyline = chartPolyline(plottedBenchmark, min, span)
-
+  const areaPoints = polyline ? `0,100 ${polyline} 100,100` : ""
   const hasPortfolioEvidence = (paper.runs?.length ?? 0) > 0
+  const drawdown = view === "drawdown"
+
+  const formatValue = (value: number) =>
+    view === "value"
+      ? new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(value)
+      : new Intl.NumberFormat("en-US", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: view === "performance" ? "always" : "auto" }).format(value)
+  const formatDate = (timestamp: string) =>
+    new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date(timestamp))
+
+  const count = plottedPortfolio.length
+  const index = hover === null || count === 0 ? null : Math.min(count - 1, Math.max(0, Math.round(hover * (count - 1))))
+  const hoverPortfolio = index === null ? null : plottedPortfolio[index]
+  const hoverBenchmark =
+    index === null || plottedBenchmark.length === 0
+      ? null
+      : plottedBenchmark[Math.round((index / Math.max(count - 1, 1)) * (plottedBenchmark.length - 1))]
+  const yOf = (value: number) => 88 - ((value - min) / span) * 68
+  const lastPoint = plottedPortfolio.at(-1)
+
+  function onMove(event: PointerEvent<HTMLDivElement>) {
+    const rect = wrapperRef.current?.getBoundingClientRect()
+    if (!rect || rect.width === 0) return
+    setHover(Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)))
+  }
 
   return (
     <div className="mt-5">
       <div className="flex items-center gap-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-foreground" />Paper</span>
         {view !== "drawdown" ? (
-          <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-blue-500" />SPY</span>
+          <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[var(--chart-1)]" />SPY</span>
         ) : null}
       </div>
       <div
-        className="mt-2 h-52"
+        ref={wrapperRef}
+        className="relative mt-2 h-52 touch-none"
         role="img"
         aria-label={`${view === "value" ? "Account value" : view === "performance" ? "Performance versus SPY" : "Portfolio drawdown"} history`}
+        onPointerMove={onMove}
+        onPointerLeave={() => setHover(null)}
       >
+        <span className="pointer-events-none absolute top-0 left-0 font-mono text-[0.625rem] text-muted-foreground/80 tabular-nums">
+          {Number.isFinite(max) ? formatValue(max) : ""}
+        </span>
+        <span className="pointer-events-none absolute bottom-3 left-0 font-mono text-[0.625rem] text-muted-foreground/80 tabular-nums">
+          {Number.isFinite(min) ? formatValue(min) : ""}
+        </span>
         <svg
+          key={`${range}-${view}`}
           viewBox="0 0 100 100"
           preserveAspectRatio="none"
-          className="size-full"
+          className="chart-reveal size-full"
           aria-hidden="true"
         >
-          <line
-            x1="0"
-            y1="88"
-            x2="100"
-            y2="88"
-            stroke="currentColor"
-            strokeOpacity="0.16"
-            strokeDasharray="1 1"
-          />
-          <polyline
-            points={polyline || "0,50 100,50"}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.2"
-            vectorEffect="non-scaling-stroke"
-          />
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={drawdown ? "var(--status-failed)" : "currentColor"} stopOpacity={drawdown ? 0.28 : 0.16} />
+              <stop offset="100%" stopColor={drawdown ? "var(--status-failed)" : "currentColor"} stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <line x1="0" y1="88" x2="100" y2="88" stroke="currentColor" strokeOpacity="0.16" strokeDasharray="1 1" vectorEffect="non-scaling-stroke" />
+          {areaPoints ? <polygon points={areaPoints} fill={`url(#${gradientId})`} /> : null}
           {benchmarkPolyline ? (
             <polyline
               points={benchmarkPolyline}
               fill="none"
-              stroke="rgb(59 130 246)"
+              stroke="var(--chart-1)"
               strokeWidth="1.2"
               strokeDasharray="3 2"
               vectorEffect="non-scaling-stroke"
             />
           ) : null}
+          <polyline
+            points={polyline || "0,50 100,50"}
+            fill="none"
+            stroke={drawdown ? "var(--status-failed)" : "currentColor"}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+          {hoverPortfolio && index !== null ? (
+            <line
+              x1={(index / Math.max(count - 1, 1)) * 100}
+              x2={(index / Math.max(count - 1, 1)) * 100}
+              y1="0"
+              y2="100"
+              stroke="currentColor"
+              strokeOpacity="0.28"
+              vectorEffect="non-scaling-stroke"
+            />
+          ) : null}
         </svg>
+        {lastPoint && hover === null ? (
+          <span
+            aria-hidden="true"
+            className="status-dot-live pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground text-foreground"
+            style={{ left: "100%", top: `${yOf(lastPoint.value)}%`, marginLeft: -4 }}
+          />
+        ) : null}
+        {hoverPortfolio && index !== null ? (
+          <>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-foreground"
+              style={{ left: `${(index / Math.max(count - 1, 1)) * 100}%`, top: `${yOf(hoverPortfolio.value)}%` }}
+            />
+            <div
+              className="pointer-events-none absolute top-1 z-10 min-w-36 rounded-lg border bg-popover px-3 py-2 text-xs shadow-[var(--shadow-popover)]"
+              style={{
+                left: `${(index / Math.max(count - 1, 1)) * 100}%`,
+                transform: `translateX(${index > count / 2 ? "calc(-100% - 12px)" : "12px"})`,
+              }}
+            >
+              <p className="text-muted-foreground">{formatDate(hoverPortfolio.timestamp)}</p>
+              <p className="mt-1 flex items-center justify-between gap-4 font-mono tabular-nums">
+                <span className="font-sans text-muted-foreground">Paper</span>
+                {formatValue(hoverPortfolio.value)}
+              </p>
+              {hoverBenchmark ? (
+                <>
+                  <p className="flex items-center justify-between gap-4 font-mono tabular-nums">
+                    <span className="font-sans text-muted-foreground">SPY</span>
+                    {formatValue(hoverBenchmark.value)}
+                  </p>
+                  <p
+                    className={
+                      "mt-1 border-t pt-1 font-mono tabular-nums " +
+                      (hoverPortfolio.value >= hoverBenchmark.value
+                        ? "text-[color-mix(in_oklch,var(--status-active),black_38%)] dark:text-[var(--status-active)]"
+                        : "text-[var(--status-failed)]")
+                    }
+                  >
+                    {hoverPortfolio.value >= hoverBenchmark.value ? "Ahead" : "Behind"}{" "}
+                    {view === "value"
+                      ? new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(Math.abs(hoverPortfolio.value - hoverBenchmark.value))
+                      : `${(Math.abs(hoverPortfolio.value - hoverBenchmark.value) * 100).toFixed(1)} pts`}
+                  </p>
+                </>
+              ) : null}
+            </div>
+          </>
+        ) : null}
       </div>
       {!hasPortfolioEvidence ? (
         <p className="mt-2 text-sm text-muted-foreground">
@@ -846,6 +947,139 @@ function MirrorPortfolioChart({
         </p>
       ) : null}
     </div>
+  )
+}
+
+type Tone = "up" | "down" | "neutral"
+
+const toneClass: Record<Tone, string> = {
+  up: "text-[color-mix(in_oklch,var(--status-active),black_38%)] dark:text-[var(--status-active)]",
+  down: "text-[var(--status-failed)]",
+  neutral: "text-foreground",
+}
+const toneRule: Record<Tone, string> = {
+  up: "border-l-[var(--status-active)]",
+  down: "border-l-[var(--status-failed)]",
+  neutral: "border-l-[var(--chart-1)]",
+}
+
+function Sparkline({ values, tone }: { values: readonly number[]; tone: Tone }) {
+  const id = useId()
+  if (values.length < 2) return <div className="h-8" aria-hidden="true" />
+  const min = Math.min(...values)
+  const span = Math.max(Math.max(...values) - min, 1e-9)
+  const line = values
+    .map((value, index) => `${(index / (values.length - 1)) * 100},${26 - ((value - min) / span) * 22}`)
+    .join(" ")
+  return (
+    <svg viewBox="0 0 100 30" preserveAspectRatio="none" className={"chart-reveal h-8 w-full " + toneClass[tone]} aria-hidden="true">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="currentColor" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <polygon points={`0,30 ${line} 100,30`} fill={`url(#${id})`} />
+      <polyline points={line} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
+}
+
+function MetricTile({
+  label,
+  value,
+  caption,
+  tone,
+  series,
+}: {
+  label: string
+  value: string
+  caption?: string
+  tone: Tone
+  series?: readonly number[]
+}) {
+  return (
+    <div className={"min-w-0 rounded-lg border border-l-2 bg-card px-3 py-2.5 " + toneRule[tone]}>
+      <p className="truncate text-[0.6875rem] font-medium uppercase tracking-[0.1em] text-muted-foreground">{label}</p>
+      <p className={"mt-0.5 font-mono text-xl font-light tabular-nums " + toneClass[tone]}>{value}</p>
+      {series ? <Sparkline values={series} tone={tone} /> : <div className="h-8" aria-hidden="true" />}
+      {caption ? <p className="mt-0.5 truncate text-[0.6875rem] text-muted-foreground">{caption}</p> : null}
+    </div>
+  )
+}
+
+function MetricStrip({
+  paper,
+  accountValue,
+  deployed,
+}: {
+  paper: PaperWorkspaceFixture
+  accountValue: number
+  deployed: number
+}) {
+  const equity = paper.equityHistory ?? []
+  const bench = paper.benchmark?.history ?? []
+  if (equity.length < 2) return null
+
+  const start = equity[0].value
+  const returns = equity.map((point) => point.value / start - 1)
+  const firstBench = bench.find((point) => point.value !== null)?.value ?? null
+  const benchByTime = new Map(bench.map((point) => [point.timestamp, point.value]))
+  const excess = firstBench
+    ? equity.flatMap((point, index) => {
+        const value = benchByTime.get(point.timestamp) ?? null
+        return value === null ? [] : [returns[index] - (value / firstBench - 1)]
+      })
+    : []
+  const runningPeak = equity.reduce<number[]>(
+    (acc, point) => [...acc, Math.max(acc.at(-1) ?? start, point.value)],
+    [],
+  )
+  const drawdowns = equity.map((point, index) => point.value / runningPeak[index] - 1)
+  const totalReturn = returns.at(-1) ?? 0
+  const excessNow = excess.at(-1) ?? 0
+  const maxDrawdown = Math.min(...drawdowns)
+  const pct = (value: number, sign = false) =>
+    new Intl.NumberFormat("en-US", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: sign ? "always" : "auto" }).format(value)
+  const runs = paper.runs?.length ?? 0
+  const orders = paper.orderRows?.length ?? 0
+
+  return (
+    <section aria-label="Key metrics" className="motion-list grid grid-cols-2 gap-3 @2xl/paper:grid-cols-5">
+      <MetricTile
+        label="Return"
+        value={pct(totalReturn, true)}
+        tone={totalReturn >= 0 ? "up" : "down"}
+        series={returns}
+        caption="Since launch"
+      />
+      <MetricTile
+        label="vs SPY"
+        value={excess.length ? `${excessNow >= 0 ? "+" : "\u2212"}${(Math.abs(excessNow) * 100).toFixed(1)} pts` : "\u2014"}
+        tone={excess.length === 0 ? "neutral" : excessNow >= 0 ? "up" : "down"}
+        series={excess}
+        caption={excess.length ? (excessNow >= 0 ? "Ahead of SPY" : "Behind SPY") : "No benchmark yet"}
+      />
+      <MetricTile
+        label="Drawdown"
+        value={pct(maxDrawdown)}
+        tone={maxDrawdown < -0.05 ? "down" : "neutral"}
+        series={drawdowns}
+        caption="Peak to trough"
+      />
+      <MetricTile
+        label="Deployed"
+        value={pct(deployed)}
+        tone="neutral"
+        caption={`${new Intl.NumberFormat("en-US", { style: "currency", currency: paper.currency ?? "USD", maximumFractionDigits: 0 }).format(accountValue)} account`}
+      />
+      <MetricTile
+        label="Activity"
+        value={`${runs} runs`}
+        tone="neutral"
+        caption={`${orders} orders placed`}
+      />
+    </section>
   )
 }
 

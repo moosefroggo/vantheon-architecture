@@ -56,7 +56,7 @@ export default function ChampionsPage() {
             return (
               <Link
                 key={champion.id}
-                href={`/champions/${champion.id}/draft` as Route}
+                href={`/champions/${champion.id}/live` as Route}
                 className="group rounded-xl border bg-background p-5 shadow-sm outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="flex items-center gap-3">

@@ -770,10 +770,7 @@ export function ChampionWorkspace({ workbenchReplay }: { workbenchReplay?: Workb
 
   function selectChampion(nextChampionId: string) {
     if (nextChampionId === championId) return
-    const nextFixture = getWorkspaceFixture(nextChampionId)
-    const nextHref = nextFixture.initialPaper
-      ? paperIndexHref(nextChampionId)
-      : draftHref(nextChampionId)
+    const nextHref = liveHref(nextChampionId)
 
     commitRuntime((current) => {
       const sourceChampionId = current.selectedChampionId
